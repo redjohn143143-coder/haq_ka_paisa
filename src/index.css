@@ -1,0 +1,232 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", "Noto Sans Devanagari", "Noto Sans Kannada", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Devanagari", "Noto Sans Kannada", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-parchment: #070d0b;
+  --color-parchment-deep: #0f1b17;
+  --color-ink: #f3ede0;
+  --color-ink-muted: #9eb0a7;
+  --color-emerald-civic: #1f8a62;
+  --color-emerald-deep: #0e2920;
+  --color-brass: #eab052;
+  --color-brass-soft: #261e11;
+  --color-terracotta: #f06d53;
+  --color-terracotta-soft: #2c1512;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-parchment);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    color-scheme: dark;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-parchment);
+    background-image:
+      radial-gradient(circle at 14% 10%, rgba(234, 176, 82, 0.12) 0%, transparent 40%),
+      radial-gradient(circle at 86% 24%, rgba(31, 138, 98, 0.14) 0%, transparent 45%),
+      radial-gradient(circle at 50% 85%, rgba(240, 109, 83, 0.06) 0%, transparent 40%);
+    min-height: 100vh;
+  }
+
+  ::selection {
+    background-color: #eab052;
+    color: #070d0b;
+  }
+}
+
+/* Subtle archival ledger ruling */
+.ledger-grid {
+  background-image:
+    linear-gradient(to right, rgba(243, 237, 224, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(243, 237, 224, 0.045) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+/* Passbook ruled lines */
+.passbook-lines {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0px,
+    transparent 27px,
+    rgba(243, 237, 224, 0.07) 28px
+  );
+}
+
+/* Stamp badge rotation */
+.stamp-mark {
+  transform: rotate(-4deg);
+}
+
+@keyframes pulse-gentle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.04);
+  }
+}
+
+.animate-pulse-gentle {
+  animation: pulse-gentle 2.4s ease-in-out infinite;
+}
+
+@keyframes scan-sweep {
+  0% {
+    top: 8%;
+    opacity: 0.25;
+  }
+  50% {
+    top: 86%;
+    opacity: 0.95;
+  }
+  100% {
+    top: 8%;
+    opacity: 0.25;
+  }
+}
+
+.scan-beam {
+  animation: scan-sweep 2.1s ease-in-out infinite;
+}
+
+/* Crazy spring pop-up scroll reveal system */
+.reveal-base {
+  opacity: 0;
+  will-change: transform, opacity;
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.78s cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+.reveal-from-left {
+  transform: translate3d(-72px, 16px, 0) rotate(-2deg) scale(0.94);
+}
+
+.reveal-from-right {
+  transform: translate3d(72px, 16px, 0) rotate(2deg) scale(0.94);
+}
+
+.reveal-from-bottom {
+  transform: translate3d(0, 64px, 0) scale(0.92);
+}
+
+.reveal-from-top {
+  transform: translate3d(0, -56px, 0) scale(0.94);
+}
+
+.reveal-pop-zoom {
+  transform: scale(0.76) translate3d(0, 28px, 0);
+}
+
+.reveal-stamp {
+  transform: scale(1.38) rotate(-10deg);
+}
+
+.reveal-visible {
+  opacity: 1 !important;
+  transform: translate3d(0, 0, 0) rotate(0deg) scale(1) !important;
+}
+
+@keyframes step-pop-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-step-pop {
+  animation: step-pop-in 0.42s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+@keyframes bubble-pop {
+  0% {
+    opacity: 0;
+    transform: translate3d(18px, 12px, 0) scale(0.8);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(-3px, -2px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-bubble-pop {
+  animation: bubble-pop 0.48s cubic-bezier(0.22, 1.28, 0.36, 1) both;
+}
+
+@keyframes float-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+.animate-float-bob {
+  animation: float-bob 3.4s ease-in-out infinite;
+}
+
+/* Interactive 3D tilt card helper */
+.tilt-card {
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease-out, box-shadow 0.25s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-base,
+  .animate-step-pop,
+  .animate-bubble-pop,
+  .animate-float-bob,
+  .animate-pulse-gentle,
+  .scan-beam {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* Clean print layout for the generated claim letter */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-letter {
+    display: block !important;
+    position: static !important;
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 12pt !important;
+    line-height: 1.55 !important;
+  }
+}
