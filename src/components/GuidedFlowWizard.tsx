@@ -19,7 +19,7 @@ import {
   Upload,
   Volume2,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { OFFICIAL_PORTALS, SAMPLE_DOCUMENTS } from '../data/knowledgeBase'
 import type { CopyBundle } from '../data/translations'
 import type {
@@ -39,6 +39,7 @@ import {
   generateNameVariants,
   speakText,
 } from '../utils/claimLogic'
+import { extractDocument, fetchClaimLetter, fetchNameVariants } from '../utils/api'
 import { ScrollReveal } from './ScrollReveal'
 import type { RevealDirection } from './ScrollReveal'
 
@@ -103,12 +104,27 @@ export function GuidedFlowWizard({
   const [isScanning, setIsScanning] = useState(false)
   const [customVariantInput, setCustomVariantInput] = useState('')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [apiVariants, setApiVariants] = useState<string[]>([])
+  const [apiLetter, setApiLetter] = useState<string | null>(null)
+  const [scanMessage, setScanMessage] = useState('')
   const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   const variants = useMemo(() => {
     const auto = generateNameVariants(profile.deceasedName)
-    return Array.from(new Set([...auto, ...profile.customVariants]))
-  }, [profile.deceasedName, profile.customVariants])
+    return Array.from(new Set([...auto, ...apiVariants, ...profile.customVariants]))
+  }, [profile.deceasedName, profile.customVariants, apiVariants])
+
+  useEffect(() => {
+    let cancelled = false
+    const name = profile.deceasedName.trim()
+    setApiVariants([])
+    if (name) {
+      void fetchNameVariants(name)
+        .then((result) => { if (!cancelled) setApiVariants(result) })
+        .catch(() => { /* Keep the local variants available if the API is offline. */ })
+    }
+    return () => { cancelled = true }
+  }, [profile.deceasedName])
 
   const matchedPortals = useMemo(() => {
     if (profile.assetTypes.length === 0) return OFFICIAL_PORTALS
@@ -117,10 +133,11 @@ export function GuidedFlowWizard({
 
   const checklist = useMemo(() => buildPersonalizedChecklist(profile), [profile])
 
-  const letterText = useMemo(
+  const localLetterText = useMemo(
     () => generateClaimLetter(profile, variants),
     [profile, variants],
   )
+  const letterText = apiLetter ?? localLetterText
 
   const completedCount = checklist.filter((item) =>
     profile.checkedIds.includes(item.id),
@@ -184,34 +201,62 @@ export function GuidedFlowWizard({
     }
   }
 
-  const handleFileUpload = (file: File | undefined) => {
+  const handleFileUpload = async (file: File | undefined) => {
     if (!file) return
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setScanMessage('Choose a JPEG, PNG, or WebP image. PDF scanning is not supported yet.')
+      return
+    }
     setIsScanning(true)
+    setScanMessage('')
     const previewUrl = file.type.startsWith('image/')
       ? URL.createObjectURL(file)
       : undefined
     const heuristics = detectDocumentHeuristics(file.name)
-    const mergedInto = findMergedBank(heuristics.detectedBank)
+    let extracted: Awaited<ReturnType<typeof extractDocument>> | null = null
+    let extractionIssue = ''
+    try {
+      extracted = await extractDocument(file, lang)
+    } catch (error) {
+      extractionIssue = error instanceof Error ? error.message : 'Document scan failed.'
+    }
 
-    setTimeout(() => {
+    const detectedBank = extracted?.fields.bankName.value || heuristics.detectedBank
+    const accountLast4 = extracted?.fields.accountNumberLast4.value
+    const extractedName = extracted?.fields.accountHolderName.value
+    const extractedBranch = extracted?.fields.branchName.value
+    const detectedType = extracted?.documentType || heuristics.docType
+
+    {
       setProfile((prev) => ({
         ...prev,
+        ...(extractedName ? { deceasedName: extractedName } : {}),
         document: {
           mode: 'upload',
           fileName: file.name,
           previewUrl,
-          docType: heuristics.docType,
-          detectedBank: heuristics.detectedBank,
-          mergedInto,
-          accountOrPolicyRef: heuristics.accountOrPolicyRef,
-          branchHint: heuristics.branchHint,
-          extractedLines: heuristics.extractedLines,
-          confidenceNote:
-            'Scanned locally in your browser. Confirm bank & reference fields below before generating your letter.',
+          docType: detectedType,
+          detectedBank,
+          mergedInto: findMergedBank(detectedBank),
+          accountOrPolicyRef: accountLast4 ? `Last 4 digits: ${accountLast4}` : heuristics.accountOrPolicyRef,
+          branchHint: extractedBranch || heuristics.branchHint,
+          extractedLines: extracted
+            ? [
+                `Document type: ${detectedType}`,
+                ...(extractedName ? [`Name found: ${extractedName}`] : []),
+                ...(detectedBank ? [`Institution found: ${detectedBank}`] : []),
+                ...(extractedBranch ? [`Branch found: ${extractedBranch}`] : []),
+                ...(accountLast4 ? [`Account ending: ${accountLast4}`] : []),
+              ]
+            : heuristics.extractedLines,
+          confidenceNote: extracted
+            ? 'Scanned by the backend. Check every field against the original document; only the last four account digits are shown.'
+            : 'Automatic scan was unavailable; showing filename-based demo hints. Confirm all details manually.',
         },
       }))
       setIsScanning(false)
-    }, 550)
+      setScanMessage(extractionIssue ? `Automatic scan unavailable: ${extractionIssue}` : '')
+    }
   }
 
   const toggleAsset = (asset: AssetCategory) => {
@@ -268,6 +313,41 @@ export function GuidedFlowWizard({
           ? `ಹಕ್ಕಿನ ಹಣ ಮಾರ್ಗದರ್ಶಿ. ${profile.deceasedName || 'ಕುಟುಂಬದವರ'} ಹೆಸರಿನ ${variants.length} ರೂಪಗಳು ಸಿದ್ಧವಾಗಿವೆ. ${targetBank} ಶಾಖೆಯಲ್ಲಿ ನಿಮ್ಮ ಕ್ಲೇಮ್ ಪತ್ರ ಸಲ್ಲಿಸಿ.`
           : `Haq Ka Paisa summary. We prepared ${variants.length} name search variants for ${profile.deceasedName || 'your family member'}. Submit your claim letter at ${targetBank} under RBI 2025 directions.`
     speakText(summary, lang)
+  }
+
+  const handleOpenLetter = async () => {
+    setApiLetter(null)
+    if (
+      profile.assetTypes.includes('bank') &&
+      profile.nomineeStatus === 'nominee_yes' &&
+      profile.claimantName.trim() &&
+      profile.deceasedName.trim()
+    ) {
+      try {
+        const bankName = profile.document.mergedInto?.currentBank || profile.document.detectedBank || 'Bank'
+        const result = await fetchClaimLetter({
+          language: lang,
+          claimant: {
+            name: profile.claimantName.trim(),
+            relationship: RELATIONSHIP_LABELS[profile.relationship].en,
+            address: 'Not provided',
+            phone: 'Not provided',
+          },
+          deceased: { name: profile.deceasedName.trim(), dateOfDeath: 'Not provided' },
+          bank: {
+            name: bankName,
+            branch: profile.document.branchHint || profile.cityState || 'Not provided',
+            address: 'Not provided',
+          },
+          accountHint: profile.document.accountOrPolicyRef.match(/\d{4}$/)?.[0] || 'Not provided',
+          checklistScenarioId: 'with_nominee',
+        })
+        setApiLetter(result)
+      } catch {
+        setApiLetter(null)
+      }
+    }
+    setActiveStep(3)
   }
 
   return (
@@ -613,7 +693,7 @@ export function GuidedFlowWizard({
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="image/*,.pdf"
+                      accept="image/jpeg,image/png,image/webp"
                       className="hidden"
                       onChange={(e) => handleFileUpload(e.target.files?.[0])}
                     />
@@ -629,6 +709,7 @@ export function GuidedFlowWizard({
                       Choose Photo / Scan
                     </span>
                   </div>
+                  {scanMessage && <p role="status" className="text-xs text-terracotta">{scanMessage}</p>}
 
                   <div>
                     <p className="font-mono text-xs font-semibold uppercase tracking-wider text-ink-muted">
@@ -990,7 +1071,7 @@ export function GuidedFlowWizard({
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveStep(3)}
+                  onClick={() => void handleOpenLetter()}
                   className="inline-flex items-center gap-2 rounded-xl bg-emerald-civic px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-emerald-deep"
                 >
                   <span>{copy.nextBtn}: 04 ↓ Download Letter</span>

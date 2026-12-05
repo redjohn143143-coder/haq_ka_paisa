@@ -151,7 +151,16 @@ export function DadajiChatbot({ lang }: DadajiChatbotProps) {
     setMicHint('')
     setIsThinking(true)
 
-    const reply = await askDadajiAssistant(text, lang)
+    let reply: string
+    try {
+      const history = messages.map((message) => ({
+        role: message.sender === 'user' ? 'user' as const : 'model' as const,
+        text: message.text,
+      }))
+      reply = await askDadajiAssistant(text, lang, history)
+    } catch (error) {
+      reply = error instanceof Error ? error.message : 'Dadaji could not reply just now. Please try again shortly.'
+    }
     const botMsg: ChatMessage = {
       id: `dadaji-${Date.now()}`,
       sender: 'dadaji',

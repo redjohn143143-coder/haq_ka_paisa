@@ -1,8 +1,9 @@
 import type { Language } from '../types/claim'
 
-// Internal AI provider hook — user can plug in VITE_GEMINI_API_KEY in .env later.
-// Never expose provider branding in the UI.
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY as string | undefined
+interface ChatHistoryItem {
+  role: 'user' | 'model'
+  text: string
+}
 
 export const DADAJI_WELCOME: Record<Language, string> = {
   en: 'Namaste! I am Dadaji. Tap the mic or type your question about old passbooks, merged banks, or unclaimed deposits.',
@@ -19,20 +20,25 @@ export const DADAJI_DISCLAIMER: Record<Language, string> = {
 export async function askDadajiAssistant(
   userMessage: string,
   lang: Language,
+  history: ChatHistoryItem[] = [],
 ): Promise<string> {
   const trimmed = userMessage.trim()
   if (!trimmed) return DADAJI_WELCOME[lang]
-
-  // TODO: Once API_KEY is configured, replace this local fallback with your API call.
-  if (!API_KEY) {
-    if (lang === 'hi') {
-      return `आपका सवाल ("${trimmed}") मिल गया है। अभी मैं ऑफ़लाइन डेमो मोड में हूँ — आप ऊपर दिए 4-चरण गाइड से पुराने बैंक का नाम, नाम के विकल्प और क्लेम पत्र तुरंत तैयार कर सकते हैं।`
-    }
-    if (lang === 'kn') {
-      return `ನಿಮ್ಮ ಪ್ರಶ್ನೆ ("${trimmed}") ತಲುಪಿದೆ. ಸದ್ಯಕ್ಕೆ ನಾನು ಆಫ್‌ಲೈನ್ ಡೆಮೋ ಮೋಡ್‌ನಲ್ಲಿದ್ದೇನೆ — ಮೇಲಿನ 4-ಹಂತದ ಮಾರ್ಗದರ್ಶಿಯಲ್ಲಿ ವಿಲೀನ ಬ್ಯಾಂಕ್, ಹೆಸರಿನ ರೂಪಗಳು ಮತ್ತು ಕ್ಲೇಮ್ ಪತ್ರವನ್ನು ತಕ್ಷಣ ಪಡೆಯಬಹುದು.`
-    }
-    return `I heard "${trimmed}". Right now I’m in offline preview mode — try the 4-step guide above to detect merged banks, generate name variants, and draft your formal claim letter.`
+  const response = await fetch('/api/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: trimmed, language: lang, history: history.slice(-10) }),
+  })
+  const result = await response.json().catch(() => ({}))
+  if (!response.ok || typeof result.reply !== 'string') {
+    const message = typeof result.error?.message === 'string'
+      ? result.error.message
+      : lang === 'hi'
+        ? 'दादाजी अभी जवाब नहीं दे पा रहे हैं। कृपया थोड़ी देर बाद कोशिश करें।'
+        : lang === 'kn'
+          ? 'ದಾದಾಜಿ ಈಗ ಉತ್ತರಿಸಲು ಸಾಧ್ಯವಾಗುತ್ತಿಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.'
+          : 'Dadaji could not reply just now. Please try again shortly.'
+    throw new Error(message)
   }
-
-  return DADAJI_WELCOME[lang]
+  return result.reply
 }
